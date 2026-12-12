@@ -61,7 +61,7 @@ const auth=firebase.initializeApp(firebaseConfig).auth(),db=firebase.firestore()
 /* admin yangi xodim ochganda o'zi tizimdan chiqib ketmasligi uchun ikkinchi ulanish */
 const auth2=firebase.initializeApp(firebaseConfig,'2').auth();
 auth2.setPersistence(firebase.auth.Auth.Persistence.NONE);
-const $=document.getElementById('app'),T=['Andijon TPP','Qarshi TPP','Boshqa TPP'],mail=l=>l.toLowerCase()+'@malaka.local';
+const $=document.getElementById('app'),T=['Turon Andijon','Turon Qarshi','Boshqa TPP'],mail=l=>l.toLowerCase()+'@malaka.local';
 const mix=a=>a.map(v=>[Math.random(),v]).sort((x,y)=>x[0]-y[0]).map(v=>v[1]);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const opts=()=>T.map(t=>`<option>${t}</option>`).join('');

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dispetcher malaka sinovi</title>
+<link rel="manifest" href="manifest.json">
+<style>
+/* bitta ustun: tanlash > qo'llanma > test > natija */
+:root{--bg:#f3f6f6;--card:#fff;--fg:#152528;--mut:#5a6c70;--line:#d3dedf;--acc:#0b6b73;--on:#fff;--ok:#1d7a45;--bad:#b3362b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f191b;--card:#172427;--fg:#e4eeef;--mut:#96abaf;--line:#2c3f43;--acc:#55c0c8;--on:#072024;--ok:#5ccb8a;--bad:#f08a7f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f191b;--card:#172427;--fg:#e4eeef;--mut:#96abaf;--line:#2c3f43;--acc:#55c0c8;--on:#072024;--ok:#5ccb8a;--bad:#f08a7f;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:14px}
+h1{font-size:1.5rem;margin:0;text-wrap:balance}h2{font-size:1.1rem;margin:0}p{margin:0}
+.mut{color:var(--mut);font-size:.88rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;display:grid;gap:10px}
+input,select,button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+button{cursor:pointer;text-align:left}button.p{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600;text-align:center}
+button:disabled{opacity:.45;cursor:default}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.sel{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.bar{display:flex;justify-content:space-between;gap:10px;font-variant-numeric:tabular-nums}
+.ok{color:var(--ok)}.bad{color:var(--bad)}ul{margin:0;padding-left:20px}
+.cert{border:3px double var(--acc);text-align:center;padding:24px 16px}.cert b{font-size:1.4rem}
+</style>
+</head>
+<body style="margin:0">
+<main id="app"><p class="mut">Yuklanmoqda…</p></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script>
+const G=[
+["Smena qabul qilish va topshirish",["Jurnal va oldingi smenadagi ochiq muammolar bilan tanishing.","Aloqa vositalari ishlashini tekshiring.","Tugallanmagan ishlarni yozma va og'zaki topshiring."]],
+["Kachalka (tebranma dastgoh) nosozligi",["Operatordan quduq raqami, belgilar va odamlar xavfsizligini so'rang.","Dastgoh yo'riqnoma bo'yicha to'xtatilib, elektr uzilmaguncha unga yaqinlashilmaydi.","Mas'ul usta yoki muhandisga xabar bering va jurnalga yozing."]],
+["Avariya holati",["Birinchi o'rinda odamlar hayoti.","Avariyani bartaraf etish rejasi bo'yicha xabar bering.","Xabarda: joy, vaqt, nima bo'ldi, jarohatlanganlar bor-yo'qligi.","Har bir harakat vaqti bilan yoziladi."]]];
+/* har bir savol: matn, to'g'ri javob, ikki noto'g'ri javob */
+const Q=[
+["Smenani qabul qilishda birinchi navbatda nima qilinadi?","Jurnal va ochiq muammolar bilan tanishiladi","Darhol hisobot yuboriladi","Oldingi dispetcher ketishi kutiladi"],
+["Oldingi smenadan hal bo'lmagan nosozlik qoldi. Nima qilasiz?","Holatini aniqlab, nazoratga olaman","Keyingi smenaga qoldiraman","Jurnaldan o'chiraman"],
+["Smena topshirishda tugallanmagan ishlar qanday topshiriladi?","Yozma va og'zaki","Faqat og'zaki","Topshirilmaydi"],
+["Aloqa vositasi ishlamayotganini sezdingiz. Nima qilasiz?","Zaxira aloqaga o'tib, mas'ulga xabar beraman","O'zi tiklanishini kutaman","Smena oxirida aytaman"],
+["Operator kachalka to'xtaganini aytdi. Birinchi savolingiz?","Quduq raqami, belgilar va odamlar xavfsizmi","Bugun qancha mahsulot olindi","Kim ta'mirlaydi"],
+["Ishlab turgan kachalkaning harakatlanuvchi qismida nuqson bor. To'g'ri yo'l?","Yo'riqnoma bo'yicha to'xtatib, elektrni uzgandan keyin ko'rish","Ishlab turganida tuzatish","Tezlikni oshirib ko'rish"],
+["Kachalkadan g'ayrioddiy taqillash eshitildi. Dispetcher nima qiladi?","Mas'ul ustaga xabar berib, jurnalga yozadi","E'tibor bermaydi","Operatorga o'zi ochib ko'rishni buyuradi"],
+["Quduq to'xtaganida jurnalga nima yoziladi?","Vaqti, sababi va ko'rilgan chora","Faqat quduq raqami","Faqat operator ismi"],
+["Quduqda bosim keskin o'zgardi. Nima qilasiz?","Operatordan tasdiqlab, mas'ul muhandisga xabar beraman","Keyingi o'lchovni ertaga kutaman","Ko'rsatkichni me'yorga moslab yozaman"],
+["Avariyada eng birinchi ustuvorlik nima?","Odamlar hayoti va xavfsizligi","Mahsulot rejasi","Uskuna narxi"],
+["Avariya xabarida nima bo'lishi shart?","Joy, vaqt, hodisa va jarohatlanganlar","Faqat hodisa nomi","Faqat vaqt"],
+["Avariya haqida kimga qanday tartibda xabar beriladi?","Avariyani bartaraf etish rejasidagi tartibda","Telegram guruhga birinchi","Smena tugagach rahbarga"],
+["Gaz sizayotgani haqida xabar keldi. Operatorga nima deysiz?","Xavfli hududdan chiqib, uchqun manbalaridan saqlaning","Gugurt bilan joyini tekshiring","Mashinani yaqinroq olib boring"],
+["Yong'in haqida xabar keldi. Birinchi harakat?","O't o'chirish xizmatini chaqirib, odamlarni ogohlantirish","Sababini yozma tekshirish","Ertalabki yig'ilishni kutish"],
+["Jarohatlangan xodim bor. Nima qilasiz?","Tez yordam chaqirib, joyini aniq aytaman","O'zi shifoxonaga borishini aytaman","Avval hisobot yozaman"],
+["Avariya paytidagi harakatlar qanday qayd etiladi?","Har biri vaqti bilan, darhol","Keyinroq eslab","Faqat natijasi"],
+["Operator xabari tushunarsiz bo'ldi. Nima qilasiz?","Qayta so'rab, takrorlab tasdiqlataman","Taxmin qilaman","Go'shakni qo'yaman"],
+["Kunlik hisobotda ko'rsatkich shubhali chiqdi. Nima qilasiz?","Manbadan qayta tekshiraman","O'tgan kungisini yozaman","O'zim taxminan tuzataman"],
+["Begona shaxs telefonda ishlab chiqarish ma'lumotini so'radi. Javobingiz?","Bermayman va rahbarga xabar qilaman","Qisqacha aytaman","Telegramdan yuboraman"],
+["Yo'riqnomada ko'rsatilmagan xavfli holat yuz berdi. Nima qilasiz?","Odamlarni xavfsiz joyga olib, rahbarga darhol xabar beraman","Hech narsa qilmayman","Operatorga tavakkal qilishni aytaman"]];
+const auth=firebase.initializeApp(firebaseConfig).auth(),db=firebase.firestore();
+/* admin yangi xodim ochganda o'zi tizimdan chiqib ketmasligi uchun ikkinchi ulanish */
+const auth2=firebase.initializeApp(firebaseConfig,'2').auth();
+auth2.setPersistence(firebase.auth.Auth.Persistence.NONE);
+const $=document.getElementById('app'),T=['Andijon TPP','Qarshi TPP','Boshqa TPP'],mail=l=>l.toLowerCase()+'@malaka.local';
+const mix=a=>a.map(v=>[Math.random(),v]).sort((x,y)=>x[0]-y[0]).map(v=>v[1]);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const opts=()=>T.map(t=>`<option>${t}</option>`).join('');
+const docs=async q=>(await q.get()).docs.map(d=>({id:d.id,...d.data()}));
+let u,N,qs,i,ans,left,tm;
+function show(h){clearInterval(tm);$.innerHTML=h;scrollTo(0,0)}
+function fail(e){console.error(e);alert("Amal bajarilmadi. Internet va ruxsatni tekshiring. ("+(e.code||e.message)+")")}
+window.addEventListener('unhandledrejection',e=>fail(e.reason));
+const on=(id,ev,fn)=>document.getElementById(id)[ev]=fn;
+
+auth.onAuthStateChanged(async a=>{
+  if(!a)return login();
+  const d=await db.doc('users/'+a.uid).get();
+  if(!d.exists){await auth.signOut();return alert("Sizga ruxsat berilmagan. Adminga murojaat qiling.")}
+  u={uid:a.uid,...d.data()};u.role==='admin'?admin():menu();
+});
+
+function login(){
+  show(`<h1>Dispetcher malaka sinovi</h1><form class="card" id="f"><label for="l">Login</label><input id="l" required autocomplete="username"><label for="pw">Parol</label><input id="pw" type="password" required autocomplete="current-password"><button class="p">Kirish</button><p class="bad" id="er"></p></form>`);
+  on('f','onsubmit',e=>{e.preventDefault();auth.signInWithEmailAndPassword(mail(l.value.trim()),pw.value).catch(()=>er.textContent="Login yoki parol noto'g'ri")});
+}
+
+function menu(){
+  show(`<p class="mut">${esc(u.t)} · ${esc(u.n)}</p><h1>Bo'limni tanlang</h1>
+  <button class="card" id="a"><b>10 talik mashq testi</b><span class="mut">Natija panelga chiqmaydi</span></button>
+  <button class="card" id="b"><b>20 talik haftalik test</b><span class="mut">Natija umumiy panelga chiqadi</span></button>
+  <button id="vd">Video darsliklar</button><button id="pn">Umumiy panel</button><button id="out">Chiqish</button>`);
+  on('a','onclick',()=>{N=10;guide()});on('b','onclick',()=>{N=20;guide()});
+  on('vd','onclick',()=>{show(`<h1>Video darsliklar</h1><div id="vl" style="display:grid;gap:14px"></div><button id="bk">Orqaga</button>`);on('bk','onclick',menu);videos()});
+  on('pn','onclick',()=>{show(`<h1>Umumiy panel</h1>${panel}<button id="bk">Orqaga</button>`);on('bk','onclick',menu);results()});
+  on('out','onclick',()=>auth.signOut());
+}
+
+function player(url){
+  const y=url.match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/);
+  if(y)return `<iframe src="https://www.youtube-nocookie.com/embed/${y[1]}" style="width:100%;aspect-ratio:16/9;border:0" allowfullscreen></iframe>`;
+  return /^https:\/\//.test(url)?`<video controls playsinline preload="metadata" src="${esc(url)}" style="width:100%"></video>`:'';
+}
+async function videos(del){
+  const all=await docs(db.collection('videos'));
+  vl.innerHTML=all.map(v=>`<div class="card"><b>${esc(v.n)}</b>${player(v.url)}${del?`<button data-v="${v.id}">Videoni o'chirish</button>`:''}</div>`).join('')||'<p class="mut">Hali video joylanmagan.</p>';
+  vl.querySelectorAll('[data-v]').forEach(b=>b.onclick=async()=>{await db.doc('videos/'+b.dataset.v).delete();videos(del)});
+}
+
+const panel=`<div class="card"><h2>20 talik test natijalari</h2><select id="ft" aria-label="TPP"><option value="">Barcha TPPlar</option>${opts()}</select><div id="tb" style="overflow-x:auto"><p class="mut">Yuklanmoqda…</p></div></div>`;
+async function results(){
+  const all=await docs(db.collection('results').orderBy('at','desc').limit(500));
+  const draw=()=>{const r=all.filter(x=>!ft.value||x.t===ft.value);
+    tb.innerHTML=r.length?`<p class="mut">Urinishlar: ${r.length} · O'rtacha: ${Math.round(r.reduce((s,x)=>s+x.ok*5,0)/r.length)}%</p><table style="width:100%;border-collapse:collapse">${[['Xodim','TPP','Natija','Sana'],...r.map(x=>[esc(x.n),esc(x.t),`<span class="${x.ok>=16?'ok':'bad'}">${x.ok}/20</span>`,x.at?x.at.toDate().toLocaleDateString('ru-RU'):''])].map(c=>`<tr>${c.map(v=>`<td style="padding:6px 8px 6px 0;border-bottom:1px solid var(--line)">${v}</td>`).join('')}</tr>`).join('')}</table>`:'<p class="mut">Hali natija yo\'q.</p>'};
+  ft.onchange=draw;draw();
+}
+
+async function admin(){
+  const users=(await docs(db.collection('users'))).filter(x=>x.role!=='admin');
+  const count=(await db.collection('questions').get()).size;
+  show(`<h1>Admin paneli</h1>
+  <form class="card" id="af"><h2>Xodim qo'shish</h2><input id="an" placeholder="Ism va familiya" required maxlength="60"><select id="at" aria-label="TPP">${opts()}</select><input id="al" placeholder="Login (lotin harflari, raqam)" required pattern="[A-Za-z0-9._]{3,30}"><input id="ap" placeholder="Parol (kamida 8 belgi)" required minlength="8"><button class="p">Login berish</button><p class="bad" id="ae"></p></form>
+  <div class="card"><h2>Xodimlar (${users.length})</h2>${users.map(v=>`<div class="bar"><span>${esc(v.n)}<br><span class="mut">${esc(v.l)} · ${esc(v.t)}</span></span><button data-k="${v.id}">Ruxsatni bekor qilish</button></div>`).join('')}</div>
+  <form class="card" id="vf"><h2>Video darslik qo'shish</h2><input id="vn" placeholder="Video nomi" required maxlength="80"><input id="vu" type="url" placeholder="Video havolasi (https://…)" required><button class="p">Qo'shish</button></form><div id="vl" style="display:grid;gap:14px"></div>
+  <form class="card" id="qf"><h2>Savol qo'shish</h2><input id="q0" placeholder="Savol" required><input id="q1" placeholder="To'g'ri javob" required><input id="q2" placeholder="Noto'g'ri javob 1" required><input id="q3" placeholder="Noto'g'ri javob 2" required><button class="p">Savol qo'shish</button><p class="mut">Qo'shilgan savollar: ${count}</p></form>
+  ${panel}<button id="out">Chiqish</button>`);
+  videos(true);results();
+  on('out','onclick',()=>auth.signOut());
+  on('af','onsubmit',async e=>{e.preventDefault();const L=al.value.trim().toLowerCase();
+    try{const c=await auth2.createUserWithEmailAndPassword(mail(L),ap.value);
+      await db.doc('users/'+c.user.uid).set({n:an.value.trim(),t:at.value,l:L,role:'user'});await auth2.signOut();admin()}
+    catch(x){ae.textContent=x.code==='auth/email-already-in-use'?'Bu login band':'Xato: '+(x.code||x.message)}});
+  $.querySelectorAll('[data-k]').forEach(b=>b.onclick=async()=>{if(!confirm('Ruxsat bekor qilinsinmi?'))return;await db.doc('users/'+b.dataset.k).delete();admin()});
+  on('vf','onsubmit',async e=>{e.preventDefault();await db.collection('videos').add({n:vn.value.trim(),url:vu.value.trim()});admin()});
+  on('qf','onsubmit',async e=>{e.preventDefault();const v=[q0,q1,q2,q3].map(x=>x.value.trim());if(v.some(x=>!x)||new Set(v.slice(1)).size<3)return alert("Javoblar har xil bo'lsin");
+    await db.collection('questions').add({q:v[0],a:v[1],w1:v[2],w2:v[3]});admin()});
+}
+
+function guide(){
+  show(`<h1>Qo'llanma</h1>${G.map(g=>`<div class="card"><h2>${g[0]}</h2><ul>${g[1].map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('')}
+  <label><input type="checkbox" id="r"> Qo'llanmani o'qib chiqdim</label><button class="p" id="s" disabled>Testni boshlash (${N} savol, ${N} daqiqa)</button><button id="bk">Orqaga</button>`);
+  on('r','onchange',()=>s.disabled=!r.checked);on('s','onclick',start);on('bk','onclick',menu);
+}
+async function start(){
+  const own=(await docs(db.collection('questions'))).map(x=>[x.q,x.a,x.w1,x.w2]);
+  qs=mix([...mix(own),...mix(Q)].slice(0,N)).map(q=>({q:q[0],a:q[1],o:mix(q.slice(1))}));
+  i=0;ans=[];left=Date.now()+N*60000;ask();
+}
+const clock=()=>{const s=Math.max(0,Math.ceil((left-Date.now())/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function ask(){
+  const q=qs[i];
+  show(`<div class="bar mut"><span>Savol ${i+1} / ${qs.length}</span><span id="c">${clock()}</span></div><div class="card"><h2>${esc(q.q)}</h2>${q.o.map(o=>`<button class="o">${esc(o)}</button>`).join('')}</div><button class="p" id="x" ${ans[i]?'':'disabled'}>${i<qs.length-1?'Keyingi':'Yakunlash'}</button>`);
+  tm=setInterval(()=>{c.textContent=clock();if(Date.now()>=left)done()},500);
+  $.querySelectorAll('.o').forEach((b,k)=>b.onclick=()=>{$.querySelectorAll('.o').forEach(z=>z.classList.remove('sel'));b.classList.add('sel');ans[i]=q.o[k];x.disabled=false});
+  on('x','onclick',()=>++i<qs.length?ask():done());
+}
+async function done(){
+  const ok=qs.filter((q,k)=>ans[k]===q.a).length,pass=ok>=N*.8;
+  const wrong=qs.map((q,k)=>ans[k]===q.a?'':`<div class="card"><p>${esc(q.q)}</p><p class="bad">Javobingiz: ${esc(ans[k]||'berilmagan')}</p><p class="ok">To'g'ri: ${esc(q.a)}</p></div>`).join('');
+  show('<p class="mut">Natija saqlanmoqda…</p>');
+  let note='Mashq natijasi panelga yozilmaydi.',id='';
+  if(N===20){try{const d=await db.collection('results').add({uid:u.uid,n:u.n,t:u.t,ok,at:firebase.firestore.FieldValue.serverTimestamp()});id=d.id;note='Natija umumiy panelga yozildi.'}catch(e){fail(e);note='Natija saqlanmadi.'}}
+  show(`<h1 class="${pass?'ok':'bad'}">${ok} / ${qs.length}: ${pass?"sinovdan o'tdingiz":"o'tmadingiz"}</h1>
+  ${pass&&id?`<div class="card cert"><p class="mut">SERTIFIKAT</p><b>${esc(u.n)}</b><p>${esc(u.t)} dispetcherlik malaka sinovidan o'tdi</p><p>Natija: ${ok*5}% · Sana: ${new Date().toLocaleDateString('ru-RU')}</p><p class="mut">Raqam: ${id}</p></div>`:''}
+  <p>${note}</p>${wrong?'<h2>Xatolar ustida ishlash</h2>'+wrong:''}<button class="p" id="g">Bo'limlarga qaytish</button>`);
+  on('g','onclick',menu);
+}
+</script>
+</body>
+</html>

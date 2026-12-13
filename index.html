@@ -34,6 +34,28 @@ button.sel{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
 .brand .clk{color:#0c2340;font-size:.85rem;font-variant-numeric:tabular-nums}
 .shot{width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
 #mode{position:absolute;top:12px;right:12px;width:44px;height:44px;padding:0;text-align:center;border-radius:50%}
+
+/* ichki ekranlar: variant 1 */
+body.in{--bg:#f4f2ec;--card:#fff;--fg:#14213d;--mut:#5b6577;--line:#e4dfd2;--acc:#0c2344;--on:#fff}
+:root[data-theme="dark"] body.in{--bg:#0a1426;--card:#13213a;--fg:#eef1f7;--mut:#9eabc2;--line:#24344f;--acc:#d9ac48;--on:#0c2344}
+body.in{background:var(--bg);color:var(--fg);min-height:100vh}
+.in .brand{flex-direction:row;width:auto;margin:0;border-radius:0 0 24px 24px;background:#0c2344;padding:14px 70px 14px 16px;justify-content:flex-start;gap:10px}
+.in .brand .flame{height:36px;background:#fff;border-radius:10px;padding:4px 7px}
+.in .brand .word{display:none}
+.in .brand::after{content:"TURON ENERGY";order:1;color:#fff;font-weight:700;letter-spacing:.08em;font-size:.95rem}
+.in .brand .clk{order:2}
+.in .brand .clk{margin-left:auto;color:#fff;text-align:right;font-size:.75rem;max-width:80px}
+.in #mode{top:11px}
+.in .card{border:0;border-radius:18px;box-shadow:0 6px 20px rgba(12,35,68,.08)}
+.in button,.in input,.in select{border-radius:12px}
+.hello{background:linear-gradient(135deg,#0c2344,#1d3f73);color:#fff;border-radius:20px;padding:20px;border-bottom:5px solid #c59a3c}
+.hello h1{font-size:1.45rem}.hello p{color:#e8d3a2;font-size:.85rem}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.in .tile{display:grid;gap:8px;align-content:start;padding:16px;border:0;border-radius:18px;box-shadow:0 6px 20px rgba(12,35,68,.08);min-height:150px}
+.tile svg{width:30px;height:30px;padding:10px;border-radius:14px;background:#0c2344;fill:none;stroke:#d9ac48;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tile b{line-height:1.3}.tile span{color:var(--mut);font-size:.8rem;line-height:1.35}
+.in #out{background:transparent;text-align:center;color:var(--mut)}
+.in #tb table{font-size:.82rem}.in #tb button{padding:6px 8px}
 </style>
 </head>
 <body style="margin:0">
@@ -109,7 +131,7 @@ function cert(x,back){
   show(`<h1>Sertifikat</h1><img class="shot" alt="Sertifikat: ${esc(x.n)}" src="${url}"><a id="dl" download="sertifikat-${esc(x.n.replace(/[^\p{L}\p{N}]+/gu,'-'))}.png" href="${url}" style="display:block;text-decoration:none;text-align:center;padding:10px;border-radius:6px;background:var(--acc);color:var(--on);font-weight:600">Yuklab olish</a><button id="bk">Orqaga</button>`);
   on('bk','onclick',back);
 }
-function show(h){clearInterval(tm);$.innerHTML=h;scrollTo(0,0)}
+function show(h){clearInterval(tm);document.body.classList.toggle('in',!h.includes('id="f"'));$.innerHTML=h;scrollTo(0,0)}
 function fail(e){console.error(e);alert("Amal bajarilmadi. Internet va ruxsatni tekshiring. ("+(e.code||e.message)+")")}
 window.addEventListener('unhandledrejection',e=>fail(e.reason));
 const on=(id,ev,fn)=>document.getElementById(id)[ev]=fn;
@@ -127,10 +149,10 @@ function login(){
 }
 
 function menu(){
-  show(`<p class="mut">${esc(u.t)} · ${esc(u.n)}</p><h1>Bo'limni tanlang</h1>
-  <button class="card" id="a"><b>10 talik mashq testi</b><span class="mut">Natija panelga chiqmaydi</span></button>
-  <button class="card" id="b"><b>20 talik haftalik test</b><span class="mut">Natija umumiy panelga chiqadi</span></button>
-  <button id="vd">Video darsliklar</button><button id="pn">Umumiy panel</button><button id="out">Chiqish</button>`);
+  const ic=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const tile=(id,d,t,m)=>`<button class="tile" id="${id}">${ic(d)}<b>${t}</b><span>${m}</span></button>`;
+  show(`<div class="hello"><p>${esc(u.t)}</p><h1>Assalomu alaykum, ${esc(u.n)}</h1></div>
+  <div class="tiles">${tile('a','M4 20h4L19 9l-4-4L4 16zM13 7l4 4','10 talik mashq','Natija panelga chiqmaydi')}${tile('b','M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6zM9 12l2 2 4-4','20 talik haftalik test','Natija umumiy panelga chiqadi')}${tile('vd','M4 5h16v14H4zM10 9l5 3-5 3z','Video darsliklar','Ko\'rib o\'rganish')}${tile('pn','M5 20V11M12 20V4M19 20v-6','Umumiy panel','TPPlar natijalari')}</div><button id="out">Chiqish</button>`);
   on('a','onclick',()=>{N=10;guide()});on('b','onclick',()=>{N=20;guide()});
   on('vd','onclick',()=>{show(`<h1>Video darsliklar</h1><div id="vl" style="display:grid;gap:14px"></div><button id="bk">Orqaga</button>`);on('bk','onclick',menu);videos()});
   on('pn','onclick',()=>{show(`<h1>Umumiy panel</h1>${panel}<button id="bk">Orqaga</button>`);on('bk','onclick',menu);results()});

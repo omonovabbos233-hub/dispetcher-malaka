@@ -54,6 +54,8 @@ body.in{background:var(--bg);color:var(--fg);min-height:100vh}
 .in .tile{display:grid;gap:8px;align-content:start;padding:16px;border:0;border-radius:18px;box-shadow:0 6px 20px rgba(12,35,68,.08);min-height:150px}
 .tile svg{width:30px;height:30px;padding:10px;border-radius:14px;background:#0c2344;fill:none;stroke:#d9ac48;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tile b{line-height:1.3}.tile span{color:var(--mut);font-size:.8rem;line-height:1.35}
+.tile:last-child:nth-child(odd){grid-column:1/-1;min-height:0}
+.in input[type=file]{width:100%;box-sizing:border-box}
 .in #out{background:transparent;text-align:center;color:var(--mut)}
 .in #tb table{font-size:.82rem}.in #tb button{padding:6px 8px}
 </style>
@@ -152,11 +154,12 @@ function menu(){
   const ic=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   const tile=(id,d,t,m)=>`<button class="tile" id="${id}">${ic(d)}<b>${t}</b><span>${m}</span></button>`;
   show(`<div class="hello"><p>${esc(u.t)}</p><h1>Assalomu alaykum, ${esc(u.n)}</h1></div>
-  <div class="tiles">${tile('a','M4 20h4L19 9l-4-4L4 16zM13 7l4 4','10 talik mashq','Natija panelga chiqmaydi')}${tile('b','M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6zM9 12l2 2 4-4','20 talik haftalik test','Natija umumiy panelga chiqadi')}${tile('vd','M4 5h16v14H4zM10 9l5 3-5 3z','Video darsliklar','Ko\'rib o\'rganish')}${tile('pn','M5 20V11M12 20V4M19 20v-6','Umumiy panel','TPPlar natijalari')}</div><button id="out">Chiqish</button>`);
+  <div class="tiles">${tile('a','M4 20h4L19 9l-4-4L4 16zM13 7l4 4','10 talik mashq','Natija panelga chiqmaydi')}${tile('b','M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6zM9 12l2 2 4-4','20 talik haftalik test','Natija umumiy panelga chiqadi')}${tile('vd','M4 5h16v14H4zM10 9l5 3-5 3z','Video darsliklar','Ko\'rib o\'rganish')}${tile('doc','M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7',"Qo'llanmalar",'PDF va Word fayllar')}${tile('pn','M5 20V11M12 20V4M19 20v-6','Umumiy panel','TPPlar natijalari')}</div><button id="out">Chiqish</button>`);
   on('a','onclick',()=>{N=10;guide()});on('b','onclick',()=>{N=20;guide()});
   on('vd','onclick',()=>{show(`<h1>Video darsliklar</h1><div id="vl" style="display:grid;gap:14px"></div><button id="bk">Orqaga</button>`);on('bk','onclick',menu);videos()});
   on('pn','onclick',()=>{show(`<h1>Umumiy panel</h1>${panel}<button id="bk">Orqaga</button>`);on('bk','onclick',menu);results()});
   on('out','onclick',()=>auth.signOut());
+  on('doc','onclick',()=>{show(`<h1>Qo'llanmalar</h1><div id="fl" style="display:grid;gap:14px"></div><button id="bk">Orqaga</button>`);on('bk','onclick',menu);files()});
 }
 
 function player(url){
@@ -168,6 +171,29 @@ async function videos(del){
   const all=await docs(db.collection('videos'));
   vl.innerHTML=all.map(v=>`<div class="card"><b>${esc(v.n)}</b>${player(v.url)}${del?`<button data-v="${v.id}">Videoni o'chirish</button>`:''}</div>`).join('')||'<p class="mut">Hali video joylanmagan.</p>';
   vl.querySelectorAll('[data-v]').forEach(b=>b.onclick=async()=>{await db.doc('videos/'+b.dataset.v).delete();videos(del)});
+}
+
+/* PDF/Word qo'llanmalar: fayl bazada bo'laklab saqlanadi */
+const MAX=5*1024*1024,PART=900000;
+const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(f)});
+async function addFile(n,f){
+  const data=await b64(f),id=Date.now().toString(36)+Math.random().toString(36).slice(2,8),parts=Math.ceil(data.length/PART);
+  for(let k=0;k<parts;k++)await db.doc(`parts/${id}_${k}`).set({d:data.slice(k*PART,(k+1)*PART)});
+  await db.doc('files/'+id).set({n,file:f.name,size:f.size,parts});
+}
+async function files(del){
+  const all=await docs(db.collection('files')),box=document.getElementById('fl');
+  box.innerHTML=all.map(v=>`<div class="card"><b>${esc(v.n)}</b><span class="mut">${esc(v.file)} · ${Math.max(1,Math.round(v.size/1024))} KB</span><button type="button" data-o="${v.id}">Faylni ochish</button>${del?`<button type="button" data-f="${v.id}">Faylni o'chirish</button>`:''}</div>`).join('')||'<p class="mut">Hali fayl joylanmagan.</p>';
+  box.querySelectorAll('[data-o]').forEach(b=>b.onclick=async()=>{
+    const v=all.find(x=>x.id===b.dataset.o);b.disabled=true;b.textContent='Yuklanmoqda…';
+    let data='';for(let k=0;k<v.parts;k++)data+=(await db.doc(`parts/${v.id}_${k}`).get()).data().d;
+    const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+    const type=/\.pdf$/i.test(v.file)?'application/pdf':'application/octet-stream';
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type}));a.download=v.file;a.textContent='Tayyor: '+v.file+' (yuklab olib ochish)';a.style.cssText='color:var(--fg);font-weight:600;word-break:break-word';b.replaceWith(a);a.click();
+  });
+  box.querySelectorAll('[data-f]').forEach(b=>b.onclick=async()=>{
+    if(!confirm("Fayl o'chirilsinmi?"))return;const v=all.find(x=>x.id===b.dataset.f);
+    await db.doc('files/'+v.id).delete();for(let k=0;k<v.parts;k++)await db.doc(`parts/${v.id}_${k}`).delete();files(del)});
 }
 
 const panel=`<div class="card"><h2>20 talik test natijalari</h2><select id="ft" aria-label="TPP"><option value="">Barcha TPPlar</option>${opts()}</select><div id="tb" style="overflow-x:auto"><p class="mut">Yuklanmoqda…</p></div></div>`;
@@ -186,10 +212,16 @@ async function admin(){
   <form class="card" id="af"><h2>Xodim qo'shish</h2><input id="an" placeholder="Ism va familiya" required maxlength="60"><select id="at" aria-label="TPP">${opts()}</select><input id="al" placeholder="Login (lotin harflari, raqam)" required pattern="[A-Za-z0-9._]{3,30}"><input id="ap" placeholder="Parol (kamida 8 belgi)" required minlength="8"><button class="p">Login berish</button><p class="bad" id="ae"></p></form>
   <div class="card"><h2>Xodimlar (${users.length})</h2>${users.map(v=>`<div class="bar"><span>${esc(v.n)}<br><span class="mut">${esc(v.l)} · ${esc(v.t)}</span></span><button data-k="${v.id}">Ruxsatni bekor qilish</button></div>`).join('')}</div>
   <form class="card" id="vf"><h2>Video darslik qo'shish</h2><input id="vn" placeholder="Video nomi" required maxlength="80"><input id="vu" type="url" placeholder="Video havolasi (https://…)" required><button class="p">Qo'shish</button></form><div id="vl" style="display:grid;gap:14px"></div>
+  <form class="card" id="ff"><h2>Qo'llanma fayli qo'shish</h2><input id="fn" placeholder="Qo'llanma nomi" required maxlength="80"><input id="fi" type="file" accept=".pdf,.doc,.docx" required><button class="p" id="fb">Faylni joylash</button><p class="mut">PDF yoki Word, 5 MB gacha</p><p class="bad" id="fe"></p></form><div id="fl" style="display:grid;gap:14px"></div>
   <form class="card" id="qf"><h2>Savol qo'shish</h2><input id="q0" placeholder="Savol" required><input id="q1" placeholder="To'g'ri javob" required><input id="q2" placeholder="Noto'g'ri javob 1" required><input id="q3" placeholder="Noto'g'ri javob 2" required><button class="p">Savol qo'shish</button><p class="mut">Qo'shilgan savollar: ${list.length}</p></form>
   <div class="card"><h2>Savollar (${list.length})</h2>${list.map(x=>`<div class="bar"><span>${esc(x.q)}<br><span class="mut">To'g'ri javob: ${esc(x.a)}</span></span><button data-q="${x.id}">O'chirish</button></div>`).join('')||'<p class="mut">Hali savol qo\'shilmagan.</p>'}</div>
   ${panel}<button id="out">Chiqish</button>`);
-  videos(true);results();
+  videos(true);files(true);results();
+  on('ff','onsubmit',async e=>{e.preventDefault();const f=fi.files[0];
+    if(!/\.(pdf|docx?)$/i.test(f.name))return fe.textContent='Faqat PDF yoki Word fayl';
+    if(f.size>MAX)return fe.textContent='Fayl 5 MB dan katta';
+    fb.disabled=true;fb.textContent='Joylanmoqda…';fe.textContent='';
+    try{await addFile(fn.value.trim(),f);admin()}catch(x){fb.disabled=false;fb.textContent='Faylni joylash';fe.textContent='Joylanmadi: '+(x.code||x.message)}});
   on('out','onclick',()=>auth.signOut());
   on('af','onsubmit',async e=>{e.preventDefault();const L=al.value.trim().toLowerCase();
     try{const c=await auth2.createUserWithEmailAndPassword(mail(L),ap.value);
@@ -203,9 +235,9 @@ async function admin(){
 }
 
 function guide(){
-  show(`<h1>Qo'llanma</h1>${G.map(g=>`<div class="card"><h2>${g[0]}</h2><ul>${g[1].map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('')}
-  <label><input type="checkbox" id="r"> Qo'llanmani o'qib chiqdim</label><button class="p" id="s" disabled>Testni boshlash (${N} savol, ${N} daqiqa)</button><button id="bk">Orqaga</button>`);
-  on('r','onchange',()=>s.disabled=!r.checked);on('s','onclick',start);on('bk','onclick',menu);
+  show(`<h1>Testga tayyorgarlik</h1><h2>1. Video darsliklar</h2><div id="vl" style="display:grid;gap:14px"></div><h2>2. Yozma qo'llanmalar</h2><div id="fl" style="display:grid;gap:14px"></div><h2>3. Qisqa eslatma</h2>${G.map(g=>`<div class="card"><h2>${g[0]}</h2><ul>${g[1].map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('')}
+  <label><input type="checkbox" id="r"> Video va qo'llanmalarni ko'rib chiqdim</label><button class="p" id="s" disabled>Testni boshlash (${N} savol, ${N} daqiqa)</button><button id="bk">Orqaga</button>`);
+  videos();files();on('r','onchange',()=>s.disabled=!r.checked);on('s','onclick',start);on('bk','onclick',menu);
 }
 async function start(){
   const own=(await docs(db.collection('questions'))).map(x=>[x.q,x.a,x.w1,x.w2]);
